@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<UANodeSet xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" LastModified="2026-11-11T19:02:02.0032376Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+<UANodeSet xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" LastModified="2026-12-02T19:08:04.7770317Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
   <NamespaceUris>
     <Uri>http://opcfoundation.org/UA/i4aas/</Uri>
     <Uri>http://admin-shell.io/samples/i4aas/instance/</Uri>
@@ -35666,11 +35666,10 @@
       <Reference ReferenceType="i=40">i=68</Reference>
     </References>
     <Value>
-      <String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
-      </String>
+      <String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">boolean</String>
     </Value>
   </UAVariable>
-  <UAVariable NodeId="ns=2;i=3375" BrowseName="Value" ParentNodeId="ns=2;i=3369" DataType="i=12" AccessLevel="3">
+  <UAVariable NodeId="ns=2;i=3375" BrowseName="Value" ParentNodeId="ns=2;i=3369" DataType="i=1" AccessLevel="3">
     <DisplayName>Value</DisplayName>
     <Description Locale="en">Value</Description>
     <References>
@@ -35678,7 +35677,7 @@
       <Reference ReferenceType="i=40">i=68</Reference>
     </References>
     <Value>
-      <String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">false</String>
+      <Boolean xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">false</Boolean>
     </Value>
   </UAVariable>
   <UAObject NodeId="ns=2;i=3376" BrowseName="SC_65_SBR_Output" ParentNodeId="ns=2;i=3300">
@@ -35742,11 +35741,10 @@
       <Reference ReferenceType="i=40">i=68</Reference>
     </References>
     <Value>
-      <String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
-      </String>
+      <String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">boolean</String>
     </Value>
   </UAVariable>
-  <UAVariable NodeId="ns=2;i=3382" BrowseName="Value" ParentNodeId="ns=2;i=3376" DataType="i=12" AccessLevel="3">
+  <UAVariable NodeId="ns=2;i=3382" BrowseName="Value" ParentNodeId="ns=2;i=3376" DataType="i=1" AccessLevel="3">
     <DisplayName>Value</DisplayName>
     <Description Locale="en">Value</Description>
     <References>
@@ -35754,7 +35752,7 @@
       <Reference ReferenceType="i=40">i=68</Reference>
     </References>
     <Value>
-      <String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">false</String>
+      <Boolean xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">false</Boolean>
     </Value>
   </UAVariable>
   <UAObject NodeId="ns=2;i=3383" BrowseName="Simulated_Sensors" ParentNodeId="ns=2;i=3202">
