@@ -266,3 +266,17 @@ ALTER TABLE production DROP FOREIGN KEY production_ibfk_1;
 ALTER TABLE Orders MODIFY order_id INT NOT NULL AUTO_INCREMENT;
 ALTER TABLE production ADD CONSTRAINT production_ibfk_1
   FOREIGN KEY (order_id) REFERENCES Orders(order_id);
+
+--@block correção
+ALTER TABLE Production MODIFY current_station
+  ENUM('Station1','Station2','Station3','Station4','Station5','Station6','OUT') NULL;
+
+--@block
+ALTER TABLE Tag_History
+    ADD COLUMN cart_id INT NULL AFTER value,
+    ADD FOREIGN KEY (cart_id) REFERENCES Carts (cart_id);
+
+--@block
+CREATE USER 'nodered'@'%' IDENTIFIED BY '12345678';
+GRANT ALL PRIVILEGES ON mes_fms.* TO 'nodered'@'%';
+FLUSH PRIVILEGES;
