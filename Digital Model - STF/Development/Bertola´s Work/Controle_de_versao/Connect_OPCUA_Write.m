@@ -1,5 +1,5 @@
 run('Tags_SIM_V0_1_20261120.m');
-model_name = "FullFMS_SIM_V0_1_8_R2025b";
+model_name = "FullFMS_SIM_V0_1_9_R2025b";
 key = 'C:\ssh_keys\MatOFI_lab_id_rsa';
 localDir = pwd;
 downloadCSV = true;
@@ -91,6 +91,45 @@ T = [T1;T2;T3;T4;T5;T6;T7;T8;T9];
 Var1_limpo = string(erase(T.Var1,';ns'));
 
 %==========================================================================
+% IDs dos nos lidos direto do servidor OPC UA de cada estacao (V0_1_9):
+% o SimulatedVariables.csv das estacoes ficou desatualizado depois que o AAS
+% foi recriado (ex.: Distribution, 0 de 37 IDs certos em 02/12/2026).
+% Para cada estacao: pastas Simulated_* -> variavel -> no "Value".
+% Se nao conectar no servidor, usa o CSV (com aviso).
+useServerIDs = true;
+opcPort = 53880;
+ipW = ["200.145.26.202","200.145.26.213","200.145.26.203","200.145.26.204", ...
+       "200.145.26.205","200.145.26.206","200.145.26.207","200.145.26.208"];   % mesma ordem de name2
+srvIDs = cell(1, numel(name2));
+if useServerIDs
+    for i = 1:numel(name2)
+        try
+            u = opcua(ipW(i), opcPort, 'UseDiscoveryHostname', true);
+            setSecurityModel(u, 'None', 'None');   % mesma seguranca dos blocos OPC UA Write do modelo (None/None)
+            connect(u);
+            % busca so fora do ns=0 (o no "Server" de diagnostico do OPC UA gera avisos sem importancia)
+            raiz = u.Namespace([u.Namespace.NamespaceIndex] ~= 0);
+            ws = warning('off', 'all');
+            F = findNodeByName(raiz, 'Simulated_', '-partial');
+            warning(ws);
+            mp = containers.Map('KeyType','char','ValueType','any');
+            for f = 1:numel(F)
+                V = F(f).Children;
+                for v = 1:numel(V)
+                    C = V(v).Children; c = C(strcmp({C.Name},'Value'));
+                    if ~isempty(c), mp(V(v).Name) = {double(c(1).NamespaceIndex), double(c(1).Identifier), char(c(1).ServerDataType)}; end
+                end
+            end
+            disconnect(u);
+            srvIDs{i} = mp;
+            fprintf('IDs do servidor [%s] %s: %d variaveis\n', name2(i), ipW(i), mp.Count);
+        catch ME
+            fprintf('ATENCAO [%s] %s: nao leu do servidor (%s) -> usando o CSV\n', name2(i), ipW(i), ME.message);
+        end
+    end
+end
+
+%==========================================================================
 load_system(model_name);
 
 for i = 1:numel(AllVariablesSim)
@@ -98,6 +137,7 @@ for i = 1:numel(AllVariablesSim)
     NodeRows = strings(0);
     SelRows  = strings(0);
     Missing  = strings(0);
+    Skipped  = strings(0);
     ns = 6;
     cnt = 1;
     secNames = AllVariablesSimNames{i};
@@ -108,13 +148,28 @@ for i = 1:numel(AllVariablesSim)
         if isempty(tags_secao), continue; end
 
         for l = 1:numel(tags_secao)
-            idx = find(Var1_limpo == tags_secao(l), 1);
-            if isempty(idx)
-                Missing(end+1) = tags_secao(l);
-                continue;
+            if ~isempty(srvIDs{i})
+                if ~isKey(srvIDs{i}, char(tags_secao(l)))
+                    Missing(end+1) = tags_secao(l);
+                    continue;
+                end
+                nid = srvIDs{i}(char(tags_secao(l)));
+                % o modelo so manda boolean/double: no Value do tipo String (valueType errado
+                % no AAS) faria o Write parar com "Conversion to char from logical" -> fica fora
+                if ~any(strcmp(nid{3}, {'Boolean','Double','Float','Int16','Int32','Int64','UInt16','UInt32','UInt64','Byte','SByte'}))
+                    Skipped(end+1) = tags_secao(l) + " (" + string(nid{3}) + ", i=" + nid{2} + ")";
+                    continue;
+                end
+                NodeRows(cnt) = sprintf("'%d','Value','%d','%d','1'", cnt, nid{1}, nid{2});
+            else
+                idx = find(Var1_limpo == tags_secao(l), 1);
+                if isempty(idx)
+                    Missing(end+1) = tags_secao(l);
+                    continue;
+                end
+                NodeRows(cnt) = sprintf("'%d','Value','%d','%d','1'", ...
+                                        cnt, ns, T.Var3(idx));
             end
-            NodeRows(cnt) = sprintf("'%d','Value','%d','%d','1'", ...
-                                    cnt, ns, T.Var3(idx));
             SelRows(cnt)  = secNames(k) + "." + tags_secao(l);
             cnt = cnt + 1;
         end
@@ -127,6 +182,10 @@ for i = 1:numel(AllVariablesSim)
     if ~isempty(Missing)
         fprintf('ATENÇÃO: %d tags simuladas não encontradas nos CSVs (ficaram fora do Write):\n', numel(Missing));
         disp(Missing);
+    end
+    if ~isempty(Skipped)
+        fprintf('ATENÇÃO: %d tags com Value de tipo nao booleano/numerico no servidor (corrigir o valueType no AAS); ficaram fora do Write:\n', numel(Skipped));
+        disp(Skipped');
     end
     disp("==========================================");
 
