@@ -1755,6 +1755,43 @@ As 2 pecas passam por todas as estacoes (`nTest`, `nProc25Done`, `nRobDone`, `nS
 
 Modelo: `FullFMS_SIM_V0_1_8_R2025b.slx` (teste) / `_R2026a.slx` (fonte). `Connect_OPCUA_Write.m` aponta para a R2025b.
 
+## FullFMS_SIM v0.1.8 --> v0.1.9  (correcao para o modo Accelerator)
+
+O modelo esta em `SimulationMode = accelerator`, que gera codigo do `Chart_SIM`. Na v0.1.8 as 33 saidas do chart (barramentos
+`SimActuators_xx`, `SimControl_xx`, `SimSensors_xx`...) estavam com tamanho herdado (`Size = -1`) e so recebem atribuicao
+campo a campo; o gerador de codigo exige o tipo completo e dava o erro "Size, type and complexity of data 'SimSensors_60'
+have not all been specified ... no full assignment". Na v0.1.9 as 33 saidas tem `Size = 1` e `Complexity = Off`. Nenhuma
+logica mudou; `Param_SIM_V0_1_9.m` = `Param_SIM_V0_1_8.m`. Feito a partir da v0.1.8 (a v0.1.8 nao mudou).
+
+Verificacao: `Ctrl+D` OK (36 s); simulacao de 20 s em Accelerator, numa copia temporaria com os 8 OPC UA Write comentados,
+OK no R2026a (299 s, incluindo a geracao de codigo) e no R2025b (292 s).
+
+**Erro do OPC UA Write-DIST ("Conversion to char from logical is not possible") -- nao e do modelo.** Os identificadores
+do `SimulatedVariables_Distribution.csv` (baixado da estacao em 02/12) nao apontam para os nos `Value` das variaveis
+simuladas no servidor AAS atual da Distribution (200.145.26.206:53880): 0 de 37 corretos. Ex.: `SA_80_Pist_Adv` -> `i=1751`
+e o no `Id` (String); o no certo e `i=3259` (`.../Simulated_Actuators/SA_80_Pist_Adv/Value`, Boolean). O bloco tenta gravar
+um boolean num no String. Provavel causa: o AAS foi recriado (Node-RED 7.0.8 / AAS V3.1) e o `SimulatedVariables.csv` da
+estacao nao foi regenerado. As outras estacoes nao foram conferidas (certificado do servidor nao confiado pelo cliente
+MATLAB usado na conferencia).
+
+**Correcao no `Connect_OPCUA_Write.m`:** os IDs dos nos agora sao lidos direto do servidor OPC UA de cada estacao
+(porta 53880; pastas `Simulated_*` -> variavel -> no `Value`), em vez do CSV. Se nao conseguir conectar numa estacao,
+avisa ("ATENCAO [...] usando o CSV") e usa o CSV so para ela. Conferido na Distribution: os 37 nos do Write passaram a
+apontar para os `Value` certos (ex.: `SA_80_Pist_Adv` -> `i=3259`).
+A conexao do script usa `setSecurityModel(u,'None','None')`, a mesma seguranca dos blocos OPC UA Write do modelo
+(configuracao OPC salva no modelo: MessageSecurityMode/ChannelSecurityPolicy = None nos 8 servidores, porta 53880); sem isso o
+cliente MATLAB escolhe um modo com certificado e falha ("Invalid certificate parameter").
+Conferencia de 02/12/2026, IDs do servidor x `SimulatedVariables.csv`: Master 66/66, Robot 43/43, Storage 27/27,
+Handling1 38/38, Sorting 38/38, Testing 46/46, Handling2 40/40, Processing 40/40 certos; **Distribution 0/37** (CSV antigo).
+Tipo dos nos `Value` no servidor (02/12/2026): quase todos Boolean/Double, mas **String** em 10 da Master
+(`SC_24_CRoute_In`, `SC_25_CRoute_In`, `SC_26..29_CRoute_In/Out`), 2 da Sorting (`SC_65_SRB_Output`, `SC_65_SBR_Output`) e nos 16
+do RFID (`SID_Ant1..4_R/W_TagID/UserData`). Gravar boolean num no String para o Write ("Conversion to char from logical").
+O script agora le o tipo e deixa esses nos fora do Write, listando-os ("ATENCAO: N tags com Value de tipo nao booleano...").
+Correcao de verdade: mudar o `valueType` desses 12 (Master + Sorting) para `xs:boolean` no AAS; o RFID nao e simulado (fica 0).
+`SC_86_Mag_Parts` e `SC_87_RQ_MParts` (bus da Distribution) nao existem no servidor da Distribution e ficam fora do Write.
+
+Modelo: `FullFMS_SIM_V0_1_9_R2025b.slx` (teste) / `_R2026a.slx` (fonte). `Connect_OPCUA_Write.m` aponta para a R2025b.
+
 ---
 
 # NOTAS, PENDENCIAS E CONTEXTO
