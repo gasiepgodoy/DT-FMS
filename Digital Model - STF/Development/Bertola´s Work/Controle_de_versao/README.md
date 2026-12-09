@@ -1937,11 +1937,33 @@ Divergencias que ficam:
 - Sem servidores (copia temporaria com OPC UA comentados e entradas reais = 0): OK em V0_1_2..V0_1_7.
 - Com os OPC UA: precisa dos servidores no ar. Os `OPC UA Read` ainda tem os NodeId da sombra; com os servidores
   fora do ar o Read nao entrega o tipo e o `MATLAB Function` da leitura nao compila. Com o servidor no ar:
-  `modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b"; run Connect_OPCUA_Write` (reconfigura Read e Write pelo nome) e Ctrl+D.
+  `modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b"; run Connect_OPCUA_ReadWrite` (reconfigura Read e Write pelo nome) e Ctrl+D.
 - `MATLAB Function` da leitura: entradas herdam o tipo do servidor e convertem com `logical(double(u(1)))` /
   `double(u(1))` (Boolean ou numero).
 
 Modelos: `FullFMS_TWIN_V0_1_2..7_R2025b.slx` (teste) / `_R2026a.slx` (fonte). Completo: V0_1_7.
+
+**Correcao (09/12):** nas V0_1_2..7 a conversao das variaveis numericas da leitura (`*CartID`,
+`C_86_Mag_Parts`, `C_87_RQ_MParts`, `C_83_RQ_Parts`, contadores/voltas)
+tinha ficado `double(u$3(1))` (erro do gerador) -> o `MATLAB Function` nao compilava ("Parsing failed ... line 0").
+Corrigido para `double(uN(1))` com o N certo (ordem das saidas = u1..uN), salvo nas R2026a e exportado de novo para R2025b.
+
+### Scripts de conexao OPC UA (Read / Write / os dois)
+Os tres usam a variavel `modelo_alvo` do workspace (sem ela: `FullFMS_SIM_V0_1_9_R2025b`) e conectam com
+`setSecurityModel(u,'None','None')`. Nao salvam o modelo (salvar depois de conferir).
+
+| Script | O que faz | Quando usar |
+|---|---|---|
+| `Connect_OPCUA_Write.m` | Recria os buses `B_Sim*`/`B_SIM_<srv>` (`BUS_CONFIG_SIM.mat`), refaz NodeList dos `OPC UA Write` pelo nome no servidor (descarta no que nao e Boolean/numerico, com aviso), `OutputSignals` do `BUS_SIM_<srv>` e linhas | SIM (so tem Write) ou quando so as variaveis simuladas do AAS mudaram |
+| `Connect_OPCUA_Read.m` | Refaz NodeList dos `OPC UA Read` (ordem u1..uN do `MATLAB Function`) e o `OutputSignals` do `BUS_xx` pelo nome no servidor | TWIN, quando so as variaveis reais mudaram (ou o Read ainda tem os IDs da sombra) |
+| `Connect_OPCUA_ReadWrite.m` | Roda o Write e depois o Read | TWIN completo (primeira vez ou AAS recriado) |
+
+```matlab
+modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b";
+run Connect_OPCUA_ReadWrite      % ou Connect_OPCUA_Read / Connect_OPCUA_Write
+```
+Sem servidor: o Write usa o CSV (aviso "nao leu do servidor -> usando o CSV"); o Read mantem os IDs antigos e avisa
+"Read nao reconfigurado (...)" por bloco.
 
 ---
 

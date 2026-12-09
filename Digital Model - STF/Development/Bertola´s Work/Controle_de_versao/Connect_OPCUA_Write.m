@@ -1,7 +1,14 @@
-run('Tags_SIM_V0_1_20261120.m');
-% Modelo alvo: o SIM por padrao. Para o TWIN, antes de rodar este script:
+% Connect_OPCUA_Write: configura os blocos OPC UA Write do modelo (variaveis SIMULADAS, SA_/SC_/SR_/SS_).
+% Recria os buses B_Sim*/B_SIM_<srv> (BUS_CONFIG_SIM.mat), refaz o NodeList de cada Write pelo nome no
+% servidor (None/None), o OutputSignals do BUS_SIM_<srv> e as linhas. Serve para o SIM e para o TWIN.
+%   Read: Connect_OPCUA_Read.m   |   os dois: Connect_OPCUA_ReadWrite.m
+% Modelo alvo: o SIM por padrao. Para o TWIN, antes de rodar:
 %   modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b";
+run('Tags_SIM_V0_1_20261120.m');
 if exist('modelo_alvo','var'), model_name = string(modelo_alvo); else, model_name = "FullFMS_SIM_V0_1_9_R2025b"; end
+% carrega o modelo ANTES de montar as variaveis: o PreLoadFcn carrega o BUS_CONFIG.mat, que traz variaveis
+% antigas com os mesmos nomes (model_name, name2, T, ip, station...)
+mdlAlvo = model_name; load_system(mdlAlvo); model_name = mdlAlvo;
 key = 'C:\ssh_keys\MatOFI_lab_id_rsa';
 localDir = pwd;
 downloadCSV = true;
@@ -132,7 +139,6 @@ if useServerIDs
 end
 
 %==========================================================================
-load_system(model_name);
 
 for i = 1:numel(AllVariablesSim)
 
@@ -221,53 +227,5 @@ for i = 1:numel(AllVariablesSim)
     end
 end
 %==========================================================================
-% OPC UA Read (so no TWIN, que le os sinais REAIS): IDs dos nos pelo nome no servidor.
-% Para cada bloco Read: Read -> BUS_xx (Bus Selector) -> MATLAB Function (u1..uN = nomes das variaveis).
-% Le a submodelo da estacao no servidor (pastas -> variavel -> no "Value") e refaz o NodeList
-% na ordem u1..uN e o OutputSignals do BUS_xx (Value_<id>). Se um nome nao existir, mantem o ID antigo.
-blkR = find_system(model_name, 'SearchDepth', 1, 'MaskType', 'opcUARead');
-for r = 1:numel(blkR)
-    try
-        ipR = regexp(get_param(blkR{r},'SelectedServer'), '\d+\.\d+\.\d+\.\d+', 'match', 'once');
-        lhR = get_param(blkR{r},'LineHandles'); selR = get_param(lhR.Outport(1),'DstBlockHandle');
-        lhS = get_param(selR,'LineHandles');   mfR  = get_param(lhS.Outport(1),'DstBlockHandle');
-        cfg = find(sfroot,'-isa','Stateflow.EMChart','Path',getfullname(mfR));
-        tok = regexp(cfg.Script, '(\<[A-Z]_\d\d_\w+)\s*=\s*(?:\w+\()?u(\d+)\)?;', 'tokens');
-        nmR = strings(1, numel(tok));
-        for k = 1:numel(tok), nmR(str2double(tok{k}{2})) = tok{k}{1}; end
-        old = eval(get_param(blkR{r},'NodeList'));
-        u = opcua(ipR, opcPort, 'UseDiscoveryHostname', true);
-        setSecurityModel(u, 'None', 'None');
-        connect(u);
-        raiz = u.Namespace([u.Namespace.NamespaceIndex] ~= 0);
-        ws = warning('off', 'all');
-        n1 = findNodeByName(raiz, char(nmR(1)), '-once');
-        topo = n1.Parent.Parent;  mpR = containers.Map;
-        P = topo.Children;
-        for f = 1:numel(P)
-            V = P(f).Children;
-            for v = 1:numel(V)
-                C = V(v).Children;
-                if isempty(C), continue; end
-                c = C(strcmp({C.Name},'Value'));
-                if ~isempty(c), mpR(V(v).Name) = [double(c(1).NamespaceIndex) double(c(1).Identifier)]; end
-            end
-        end
-        warning(ws); disconnect(u);
-        rows = strings(1, numel(nmR)); sels = strings(1, numel(nmR)); falt = strings(0);
-        for k = 1:numel(nmR)
-            if isKey(mpR, char(nmR(k))), nid = mpR(char(nmR(k)));
-            else, nid = [str2double(old{k,3}) str2double(old{k,4})]; falt(end+1) = nmR(k); end %#ok<SAGROW>
-            rows(k) = sprintf("'%d','Value','%d','%d','1'", k, nid(1), nid(2));
-            sels(k) = "Value_" + nid(2);
-        end
-        set_param(blkR{r}, 'NodeList', "{ " + strjoin(rows, "; ") + " }");
-        set_param(selR, 'OutputSignals', strjoin(sels, ','));
-        fprintf('Read [%s] %s: %d nos pelo nome no servidor\n', get_param(blkR{r},'Name'), ipR, numel(nmR) - numel(falt));
-        if ~isempty(falt), fprintf('ATENCAO: nao achados no servidor (ID antigo mantido): %s\n', strjoin(falt, ', ')); end
-    catch ME
-        fprintf('ATENCAO [%s]: Read nao reconfigurado (%s)\n', get_param(blkR{r},'Name'), ME.message);
-    end
-end
-%==========================================================================
-clear modelo_alvo   % volta ao padrao (SIM) na proxima execucao
+% modelo_alvo volta ao padrao (SIM) na proxima execucao; o ReadWrite limpa no fim
+if ~exist('connect_rw','var'), clear modelo_alvo; end
