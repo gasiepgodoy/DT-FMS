@@ -113,7 +113,9 @@ srvIDs = cell(1, numel(name2));
 if useServerIDs
     for i = 1:numel(name2)
         try
-            u = opcua(ipW(i), opcPort, 'UseDiscoveryHostname', true);
+            try, u = opcua(ipW(i), opcPort, 'UseDiscoveryHostname', true);
+            catch, u = opcua(ipW(i), opcPort);   % servidor sem hostname na descoberta ("Client Host is empty"): usa o IP
+            end
             setSecurityModel(u, 'None', 'None');   % mesma seguranca dos blocos OPC UA Write do modelo (None/None)
             connect(u);
             % busca so fora do ns=0 (o no "Server" de diagnostico do OPC UA gera avisos sem importancia)

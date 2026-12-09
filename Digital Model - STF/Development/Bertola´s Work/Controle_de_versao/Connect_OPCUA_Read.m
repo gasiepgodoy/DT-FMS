@@ -7,12 +7,18 @@
 %   modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b";
 if exist('modelo_alvo','var'), model_name = string(modelo_alvo); else, model_name = "FullFMS_SIM_V0_1_9_R2025b"; end
 opcPort = 53880;
+ipMapR = containers.Map({'MASTER','NODE','HD1','SORT','TEST','DIST','HD2','PROC'}, ...
+    {'200.145.26.202','200.145.26.213','200.145.26.203','200.145.26.204','200.145.26.205','200.145.26.206','200.145.26.207','200.145.26.208'});
 mdlAlvo = model_name; load_system(mdlAlvo); model_name = mdlAlvo;   % o PreLoadFcn carrega o BUS_CONFIG.mat, que tem um model_name antigo
 %==========================================================================
 blkR = find_system(model_name, 'SearchDepth', 1, 'MaskType', 'opcUARead');
 for r = 1:numel(blkR)
     try
-        ipR = regexp(get_param(blkR{r},'SelectedServer'), '\d+\.\d+\.\d+\.\d+', 'match', 'once');
+        % IP da estacao pelo nome do bloco (OPC UA Read-<EST>); se o nome nao estiver no mapa, tenta o servidor do bloco
+        est = erase(get_param(blkR{r},'Name'), 'OPC UA Read-');
+        if isKey(ipMapR, est), ipR = ipMapR(est);
+        else, ipR = regexp(get_param(blkR{r},'SelectedServer'), '\d+\.\d+\.\d+\.\d+', 'match', 'once'); end
+        if isempty(ipR), error('IP do servidor nao encontrado para o bloco %s', get_param(blkR{r},'Name')); end
         lhR = get_param(blkR{r},'LineHandles'); selR = get_param(lhR.Outport(1),'DstBlockHandle');
         lhS = get_param(selR,'LineHandles');   mfR  = get_param(lhS.Outport(1),'DstBlockHandle');
         cfg = find(sfroot,'-isa','Stateflow.EMChart','Path',getfullname(mfR));
@@ -20,7 +26,9 @@ for r = 1:numel(blkR)
         nmR = strings(1, numel(tok));
         for k = 1:numel(tok), nmR(str2double(tok{k}{2})) = tok{k}{1}; end
         old = eval(get_param(blkR{r},'NodeList'));
-        u = opcua(ipR, opcPort, 'UseDiscoveryHostname', true);
+        try, u = opcua(ipR, opcPort, 'UseDiscoveryHostname', true);
+        catch, u = opcua(ipR, opcPort);   % servidor sem hostname na descoberta ("Client Host is empty"): usa o IP
+        end
         setSecurityModel(u, 'None', 'None');
         connect(u);
         raiz = u.Namespace([u.Namespace.NamespaceIndex] ~= 0);
