@@ -7,3 +7,4 @@ connect_rw = true;          % os dois scripts nao limpam o modelo_alvo no meio
 run('Connect_OPCUA_Write.m');
 run('Connect_OPCUA_Read.m');
 clear connect_rw modelo_alvo   % volta ao padrao (SIM) na proxima execucao
+
