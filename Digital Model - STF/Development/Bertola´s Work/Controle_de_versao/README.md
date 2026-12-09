@@ -1792,6 +1792,111 @@ Correcao de verdade: mudar o `valueType` desses 12 (Master + Sorting) para `xs:b
 
 Modelo: `FullFMS_SIM_V0_1_9_R2025b.slx` (teste) / `_R2026a.slx` (fonte). `Connect_OPCUA_Write.m` aponta para a R2025b.
 
+## FullFMS_TWIN v0.1.0  (gemeo em malha aberta: base com Hd1 [50] + Sorting [60])
+
+Modelo novo, pedido do orientador: a partir dos dados REAIS lidos da planta (OPC UA Read), gerar os valores das
+variaveis SIMULADAS (Simulated_* no AAS, via OPC UA Write). Derivado da sombra (leitura) e do SIM (modelos de
+controle e de planta). Feito a partir da sombra `FullFMS_2026_02_25_V0_6_0_R2026a` (save com novo nome; a V0_6_0 nao
+mudou). Construtor em `%TEMP%`.
+
+### SIM x TWIN
+| | SIM (FullFMS_SIM) | TWIN (FullFMS_TWIN) |
+|---|---|---|
+| malha | fechada: controle simulado comanda planta simulada | aberta: cada metade alimentada pelo real |
+| entrada do CONTROLE (ladder) | sensores simulados | **sensores reais** (`Sensors_xx.O_*`, `AS_i_xx.A_*`, `Control_xx.C_*`) |
+| entrada da PLANTA (fisica) | atuadores simulados | **atuadores reais** (`Actuators_xx.F_*`) |
+| saidas (OPC UA Write) | SA_/SC_/SR_/SS_ | SA_/SC_/SR_ (controle) e SS_ (planta) |
+| condicao inicial | fixa | da planta: os estados iniciais da garra, alavancas etc. vem dos sensores reais na partida |
+Exemplo (garra do Hd1): `Actuators_50.F_52_Claw_Down` real -> planta -> `SS_50_Claw_High` cai 0.09 s depois e
+`SS_50_Claw_Low` sobe 0.93 s depois; `AS_i_50.A_54_Cart_Stat && A_54_Optic && ~Sensors_60.O_60_SPart` reais (com
+`A_54_CRoute_In`) -> ladder FB4 -> `SA_50_Claw_Down`.
+
+### Modelo
+- `Chart_TWIN` (no lugar do `Chart` da sombra e do `Chart_SIM`): 7 entradas (`Actuators_50`, `Sensors_50`, `AS_i_50`,
+  `Control_50`, `Actuators_60`, `Sensors_60`, `Control_60`, dos `Bus ...` da sombra) e 7 saidas (`SimActuators_50`,
+  `SimASi_50`, `SimControl_50`, `SimSensors_50` -> `BUS_SIM_IN_HD1`; `SimActuators_60`, `SimControl_60`,
+  `SimSensors_60` -> `BUS_SIM_IN_SORT`).
+- Ficam so a leitura e a escrita do Hd1 e da Sorting (`OPC UA Read-HD1/SORT` -> `BUS_HD1/SORT` -> `MATLAB Function2/3`
+  -> `Bus ... 50/60`; `BUS_SIM_IN_HD1/SORT` -> `BUS_SIM_HD1/SORT` -> `OPC UA Write-HD1/SORT`). As cadeias das outras
+  estacoes sairam (voltam quando a estacao entrar no TWIN). 20 blocos.
+- `MATLAB Function2/3`: entradas herdam o tipo do servidor e a funcao converte (`logical`, `double` no CartID).
+- `PreLoadFcn`: `load("BUS_CONFIG.mat"); load("BUS_CONFIG_SIM.mat"); run("Param_TWIN_V0_1_0.m")`.
+  `Param_TWIN_V0_1_0.m` = parametros do SIM V0_1_9 + `t_v_highoff` 0.09 s e `t_v_lowoff` 0.25 s (Historian, n=38).
+
+### Chart_TWIN (estados de topo)
+| Estado | Metade | Conteudo |
+|---|---|---|
+| `HD1_Ctrl` | controle | ladder Hd1 FB4 N1..N9 (guardas com `Sensors_50`, `AS_i_50`, `Sensors_60.O_60_SPart` reais) + mapa AS-i (`SR_54_*`, `SC_55_PD_Sort`) |
+| `HD1_Plant` | planta | vertical / horizontal / pinca movidas por `F_52_*` reais; estado inicial pelos `O_50_*` reais; sensores `SS_50_*`; painel `SS_51_*` = real |
+| `SORT_Ctrl` | controle | ladder Sorting FB1, FB4..FB9 (modo pelos `C_65_*_Output` reais), OB1 N10/N11, FB3 (`SA_60_*`, `SC_65_*`) com os `Sensors_60` reais |
+| `SORT_Plant` | planta | esteira, peca, alavancas movidas por `F_62_*` reais; alavancas comecam pelo `O_60_SL*_Fwd` real; `SS_60_*` |
+
+### Verificacao (modelo temporario, entradas = sinais reais do Historian 01)
+| Sinal | Simulado | Real |
+|---|---|---|
+| `SA_50_Claw_Down` | 126.05 / 127.20 / 131.40 / 132.35 s | 126.20 / 127.20 / 131.45 / 132.30 s |
+| `SA_50_Claw_2_Del` / `2_Cart` | 128.55 -> 131.40 / 133.70 -> 136.00 | 128.60 -> 131.45 / 133.70 -> 136.00 |
+| `SR_54_CRoute_Out` | 136.00 -> 138.00 | 136.05 -> 137.95 |
+| `SS_50_Part_in_Claw` | 127.30 -> 132.40 | 127.20 -> 132.35 |
+| `SS_60_SPart` | 132.40 -> 133.85 | 132.40 -> 133.80 |
+| `SA_60_P2` / `SA_60_Identify` | 135.65 / 135.80 | 135.70 / 135.80 |
+| `SS_60_SL2_Fwd` | 135.85 -> 138.35 | 135.80 -> 138.70 |
+| `SS_60_Part_Pass` | 138.35 | 138.30 |
+| `SC_65_Part_Sorted` | 138.45 -> 142.45 | 138.50 -> 142.50 |
+Sinais que o Historian nao grava (AS-i da 29 do Hd1, `C_55_PD_Sort`, modo `C_65_RBS_Output`) foram preenchidos pelo
+mesmo sensor por outro caminho (`O_29_*`) ou pelo valor de repouso, so para o teste.
+`Ctrl+D`: OK (13 s); 20 blocos, 184 linhas; exportado para R2025b.
+
+### Diferencas encontradas no caminho (ladder do SIM x CLP real)
+- `SA_50_Claw_2_Del` desliga quando a garra comeca a descer na entrega (N5), nao no N8 como no SIM. O TWIN segue o real.
+- A peca sai da esteira da Sorting quando a esteira real para depois de soltar (o CLP so para a esteira depois do Part_Pass).
+
+### Conexao
+`Connect_OPCUA_Write.m`: `modelo_alvo = "FullFMS_TWIN_V0_1_0_R2025b";` e rodar. Configura os Write (IDs pelo nome no
+servidor) e, no TWIN, tambem os **Read** (IDs das variaveis reais pelo nome, na ordem u1..uN do `MATLAB Function`).
+Os NodeList de leitura herdados da sombra estavam com IDs antigos (o `Read-HD1` tinha um no Double no lugar de um
+booleano). A configuracao dos Read por nome nao foi testada ao vivo: os servidores do laboratorio estavam fora do ar.
+
+### Pendente
+- Comparacao real x simulado (atrasos, atuador diferente do esperado): proxima etapa, combinada com o orientador.
+- Demais estacoes (Testing, Distribution, Processing, Hd2, Robot, Storage, Master).
+- Cor da peca na Sorting vem do `PART_COLORS` (como no SIM); no TWIN pode vir da identificacao real da Testing.
+
+Modelo: `FullFMS_TWIN_V0_1_0_R2025b.slx` (teste) / `_R2026a.slx` (fonte).
+
+## FullFMS_TWIN v0.1.0 --> v0.1.1  (Sorting no estilo do orientador + PreLoadFcn independente da pasta)
+
+Feito a partir da TWIN V0_1_0 (save com novo nome; a V0_1_0 nao mudou). Construtor em `%TEMP%`.
+
+### 1. SORT_Ctrl: cada passo escreve direto as saidas simuladas
+Na V0_1_0 os passos da Sorting so ligavam bits internos (`TrigConv`, `Lever1`, `PinSort`...) e um bloco a parte
+(`FB3_OB1_Map60`) escrevia as saidas, como o FB3 do CLP. Para ficar mais facil de depurar (e igual ao exemplo do
+orientador, em que o passo escreve `S_Actuators_50.SA_50_Claw_Down = true`), agora cada passo escreve as saidas dele:
+| Passo | Escreve |
+|---|---|
+| `FB1_N2_Check` / `FB1_N1_InitOk` | `SC_65_Initialization`, `SA_61_Led_Start` (= `Key_Pos`) |
+| `FB1_N3_ClearPart` | `SA_60_Conveyor` e `SA_60_Identify` (= `Key_Pos`) enquanto limpa a esteira |
+| `N1_StartConv` | `SC_65_ID_1/2 = false`; `SA_60_Conveyor` |
+| `N2_Identify` | `SC_65_ID_1/2` (indutivo / fotoeletrico reais); `SA_60_Conveyor` |
+| `N3_SelectLever`, `N4_PartDel` | `SA_60_P1/P2` (alavanca escolhida), `SA_60_Identify` (pino), `SA_60_Conveyor` |
+| `N5_ResetNext` | tudo `false` |
+| `N10_Wait` / `N11_PartSorted` | `SC_65_Part_Sorted`, `SA_61_Led_Extra1` |
+| `OB1_Mode_Panel` (o que nao e de nenhum passo) | modo (`SC_65_*_Output` = real), `SA_61_Led_Reset` |
+O `Key_Pos` do FB3 continua em cada saida (`SA_60_P1 = Key_Pos && Lever1` etc.). **A logica nao mudou:** com os
+sinais reais do Historian 01, a V0_1_0 e a V0_1_1 dao exatamente o mesmo resultado nos 27 sinais comparados
+(diff vazio). O Hd1 ja estava assim (os passos do FB4 escrevem `SA_50_*`).
+
+### 2. PreLoadFcn independente da pasta atual do MATLAB
+```
+p = fileparts(get_param(bdroot,'FileName')); load(fullfile(p,'BUS_CONFIG.mat')); load(fullfile(p,'BUS_CONFIG_SIM.mat')); run(fullfile(p,'Param_TWIN_V0_1_1.m'));
+```
+Carrega os arquivos da pasta do proprio .slx (antes: so funcionava com o MATLAB nessa pasta). Testado abrindo o modelo
+com o MATLAB em outra pasta. `Param_TWIN_V0_1_1.m` = `Param_TWIN_V0_1_0.m`.
+
+`Ctrl+D`: OK. 20 blocos, 184 linhas. Conexao: `modelo_alvo = "FullFMS_TWIN_V0_1_1_R2025b"; run Connect_OPCUA_Write`.
+
+Modelo: `FullFMS_TWIN_V0_1_1_R2025b.slx` (teste) / `_R2026a.slx` (fonte).
+
 ---
 
 # NOTAS, PENDENCIAS E CONTEXTO
