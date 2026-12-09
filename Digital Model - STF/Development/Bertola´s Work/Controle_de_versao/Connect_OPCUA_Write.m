@@ -1,6 +1,6 @@
 run('Tags_SIM_V0_1_20261120.m');
 % Modelo alvo: o SIM por padrao. Para o TWIN, antes de rodar este script:
-%   modelo_alvo = "FullFMS_TWIN_V0_1_1_R2025b";
+%   modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b";
 if exist('modelo_alvo','var'), model_name = string(modelo_alvo); else, model_name = "FullFMS_SIM_V0_1_9_R2025b"; end
 key = 'C:\ssh_keys\MatOFI_lab_id_rsa';
 localDir = pwd;

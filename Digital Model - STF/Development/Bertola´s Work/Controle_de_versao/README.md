@@ -1897,6 +1897,52 @@ com o MATLAB em outra pasta. `Param_TWIN_V0_1_1.m` = `Param_TWIN_V0_1_0.m`.
 
 Modelo: `FullFMS_TWIN_V0_1_1_R2025b.slx` (teste) / `_R2026a.slx` (fonte).
 
+## FullFMS_TWIN v0.1.1 --> v0.1.7  (restante do FMS, uma estacao por versao)
+
+Feito a partir da TWIN V0_1_1 (cada versao e um save com novo nome; versoes anteriores nao mudaram).
+Mesmo padrao da Hd1/Sorting (estilo do orientador): `<EST>_Ctrl` = ladder net a net, transicoes leem os sensores
+REAIS e cada passo escreve direto a saida simulada (`SimActuators_NN.SA_...`, `SimControl_NN.SC_...`,
+`SimASi_NN.SR_...`); `<EST>_Plant` = planta temporizada movida pelos atuadores REAIS (`after(t,sec)`), estado inicial
+dos sensores reais, gera os `SS_`. As duas metades em paralelo, sem uma alimentar a outra.
+
+| Versao | Entra | Estados de topo novos |
+|---|---|---|
+| V0_1_2 | Testing [70] | `TEST_Ctrl` (FB1_Init70, FB4_Identified, FB5_Requested, OB1 N6 rota, OB1 N7..N9 AS-i), `TEST_Plant` (elevador, pistao, chegada provisoria da peca) |
+| V0_1_3 | Distribution [80] | `DIST_Ctrl` (FB1_Init80, contador C1, FB4 single, FB5 continuo, FB6 contado), `DIST_Plant` (braco, pistao do magazine, ventosa); a chegada da peca na Testing passa a vir da Distribution |
+| V0_1_4 | Processing [100] | `PROC_Ctrl` (FB1_Init100, OB1 N4..N8, FB4 teste, FB5 teste+furacao, FB6 giro da mesa), `PROC_Plant` (mesa, furadeira, sonda; peca provisoria na mesa) |
+| V0_1_5 | Handling 2 [90] | `HD2_Ctrl` (FB1_Init90, OB1, rota de saida, FB4 carro->Processing, FB5 Processing->carro), `HD2_Plant` (vertical, horizontal, garra); a peca na mesa da Processing passa a vir da Hd2 |
+| V0_1_6 | NODE: Robot [30] + Storage [40] | `ROB_Ctrl` (FB3 remoto, rota), `ROB_Plant` (cilindros mola/tampa), `STOR_Ctrl` (FB1_Init40, FB4 guardar, FB5 retirar, rota de saida, AS-i 44), `STOR_Plant` |
+| V0_1_7 | Master [20] (FB11/FB2) | `FB11_Ctrl` (6 destinos x N1..N7: pinos, esteira, CartDel), `CONV_Plant` (carros na esteira, pinos, sensores de parada) |
+
+Detalhe do TWIN (diferente do SIM): o FB1 de cada estacao comeca pelo `C_xx_Initialization` REAL (`FB1_Start_Real`):
+se o CLP real ja esta inicializado quando o TWIN liga, o FB1 vai direto para o Init_Ok; senao faz a conferencia.
+Na Processing o resultado do teste (`SC_105_Test_Ok/Fail`) e o `O_100_PTest_Ok` real lido enquanto o pino esta em
+baixo (o sensor cai ~0.1 s antes do fim do T5).
+
+`Param_TWIN_V0_1_x.m` = `Param_TWIN_V0_1_1.m`; V0_1_6/7 somam `t_r_cyl_fwd` = `t_r_cyl_bck` = 0.5 s (ESTIMADO:
+cilindros do Robot sem sensor no Historian). PreLoadFcn igual a V0_1_1 (independente da pasta), trocando o Param.
+
+### Replay com o Historian 01 (entradas reais do Historian -> saidas simuladas x reais)
+Bate dentro de 0.05..0.25 s em todas as estacoes (Elev_Up/Down, Eject, CRoute_Out, braco/ventosa da Distribution,
+giro/teste da Processing, garra da Hd2, CRoute_Out do Robot e Storage, esteira/pinos/CartDel da Master).
+Divergencias que ficam:
+- `SS_80_Pist_Fwd`: no real e um pulso de 0.05 s (15.20->15.25); a planta nao gera (fim de curso mais curto que o passo).
+- `SS_100_PInit_Pos`/`PTest_Pos`: no real piscam a cada passo da mesa (peca passando pela sonda); a planta so liga
+  na posicao da peca.
+- `SS_70_SPart_Height` e cor das pecas: vem do `PART_COLORS` (como no SIM), nao da peca real.
+- `SS_29_Cart_Stat` de 0 a 2.7 s: o Historian nao tem o valor inicial do sensor; o TWIN comeca com o carro saindo da
+  Sorting. Depois bate (125.75 x 125.80 s).
+
+### Ctrl+D
+- Sem servidores (copia temporaria com OPC UA comentados e entradas reais = 0): OK em V0_1_2..V0_1_7.
+- Com os OPC UA: precisa dos servidores no ar. Os `OPC UA Read` ainda tem os NodeId da sombra; com os servidores
+  fora do ar o Read nao entrega o tipo e o `MATLAB Function` da leitura nao compila. Com o servidor no ar:
+  `modelo_alvo = "FullFMS_TWIN_V0_1_7_R2025b"; run Connect_OPCUA_Write` (reconfigura Read e Write pelo nome) e Ctrl+D.
+- `MATLAB Function` da leitura: entradas herdam o tipo do servidor e convertem com `logical(double(u(1)))` /
+  `double(u(1))` (Boolean ou numero).
+
+Modelos: `FullFMS_TWIN_V0_1_2..7_R2025b.slx` (teste) / `_R2026a.slx` (fonte). Completo: V0_1_7.
+
 ---
 
 # NOTAS, PENDENCIAS E CONTEXTO
