@@ -1965,6 +1965,63 @@ run Connect_OPCUA_ReadWrite      % ou Connect_OPCUA_Read / Connect_OPCUA_Write
 Sem servidor: o Write usa o CSV (aviso "nao leu do servidor -> usando o CSV"); o Read mantem os IDs antigos e avisa
 "Read nao reconfigurado (...)" por bloco.
 
+## FullFMS_TWIN v0.1.7 --> v0.1.8  (Write so quando a variavel muda)
+
+Feito a partir da TWIN V0_1_7 (save com novo nome; a V0_1_7 nao mudou). Chart, planta e Read iguais a V0_1_7.
+Na V0_1_7 os 8 `OPC UA Write` escreviam TODAS as variaveis simuladas a cada passo (~0.01 s), mesmo sem mudanca.
+Na V0_1_8 cada estacao so manda o WriteRequest no passo em que alguma variavel daquele servidor mudou.
+
+### Montagem por estacao (8x: MASTER, NODE, HD1, SORT, TEST, DIST, HD2, PROC)
+```
+BUS_SIM_<EST> --(N)--------------------------------------------> Enabled Subsystem  (In1..InN -> OPC UA Write-<EST>)
+BUS_SIM_<EST> --(N)--> Data Type Conversion (double) x N --> Mux --> Data Type Conversion (double)
+                       --> Detect Change --> OR --> Enable do Enabled Subsystem
+                                  Step (degrau 1 -> 0) ----^
+```
+- `Data Type Conversion` para double em cada sinal: o Mux exige um tipo so (`SR_73_TestCartID` e os `*CartID`
+  sao double). Em double, o `Detect Change` pega qualquer mudanca de valor (0->1 e tambem 2->3 do CartID).
+- `Detect Change` com vetor: 1 em cada elemento que mudou; o `OR` reduz para um escalar.
+- `Step` (1 no primeiro passo, 0 depois): forca a escrita completa no primeiro passo, para o servidor comecar
+  igual ao chart (sem ele, variavel que comeca em false nunca seria escrita).
+- `Enable` com `States when enabling = held`; `OPC UA Write` com SampleTime -1 (herda do Enable).
+- Blocos com nome padrao do Simulink (`Enabled Subsystem`..`7`, `Mux1..8`, `OR1..8`, `Detect Change`..`7`, `Step`..`7`).
+
+### Connect_OPCUA_Write.m na V0_1_8
+O script acha o `OPC UA Write-<EST>` pelo nome em qualquer nivel (dentro do Enabled Subsystem) e:
+1. refaz o NodeList (igual antes) e o `OutputSignals` do `BUS_SIM_<EST>`;
+2. dentro do Enabled Subsystem: ajusta os `In` para N e liga `In_k -> Write` porta k;
+3. no nivel de cima: `BUS_SIM_<EST>` porta k -> entrada k do Enabled Subsystem;
+4. acha o Mux voltando pela porta Enable (`Enable <- OR <- Detect Change <- (DTC) <- Mux`), apaga as DTC antigas
+   que alimentam o Mux, ajusta o Mux para N entradas e cria uma DTC (double) por sinal (`DTC_<EST>_k`).
+   Se o Mux nao for achado, avisa e so religa `BUS_SIM -> Enabled Subsystem`.
+O Write no nivel de cima (SIM e TWIN ate V0_1_7) continua como antes. Os `SimulatedVariables_*.csv` que faltarem na
+pasta agora so geram aviso (antes o `readtable` parava o script e os Write ficavam sem NodeList).
+```matlab
+modelo_alvo = "FullFMS_TWIN_V0_1_8_R2025b";
+run Connect_OPCUA_ReadWrite
+```
+Depois de rodar o Connect o bloco Write pode ficar com as portas desalinhadas (o Simulink nao redimensiona o
+desenho): e so visual, as ligacoes estao certas. Esticar o bloco ou Format > Auto Arrange.
+
+### Teste no laboratorio (17/12)
+- Escrita inicial (Step): com a simulacao parada, um `SA_` posto em true no UaExpert volta para false no Run.
+  A unica que ficou true foi `SC_45_StorePart`: e copia do real (`SC_45_StorePart = C_45_StorePart`) e o
+  `C_45_StorePart` real estava true -> correto.
+- Escrita em todos os 8 Write: OK.
+- Para testar o "so quando muda": com a simulacao rodando, por true a mao num `SA_` que o chart calcula
+  (nao nas `SC_`/`SR_` que copiam o real). Ele FICA true ate o chart mudar aquele sinal.
+- UaExpert: a Data Access View e por subscription (so notifica mudanca de valor). Para ver todo write, Monitored
+  Item Settings -> Data Change Trigger = StatusValueTimestamp e Sampling 50-100 ms.
+- Wireshark: Decode As porta 53880 -> OpcUa; filtro `opcua.servicenodeid.numeric == 673` (WriteRequest) e
+  `ip.dst == <servidor>`; I/O Graph compara V0_1_7 (continuo) x V0_1_8 (so nas mudancas).
+
+### Observacoes
+- PreLoadFcn da V0_1_8 roda o `Param_TWIN_V0_1_8.m` (= `Param_TWIN_V0_1_7.m`, so muda o cabecalho).
+- Os `OPC UA Read` seguem com SampleTime 0.01 (como na V0_1_7). Se a simulacao ficar mais lenta que o tempo real
+  (~800 leituras/s nos 8 servidores), subir o SampleTime dos Read para `Ts_SIM` (0.05).
+
+Modelos: `FullFMS_TWIN_V0_1_8_R2025b.slx` (teste) / `_R2026a.slx` (mesmo modelo salvo no R2026a).
+
 ---
 
 # NOTAS, PENDENCIAS E CONTEXTO
